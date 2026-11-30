@@ -54,7 +54,7 @@ internal sealed class LocalState
 
     public void Save(Enrollment enrollment) => Write(IdentityPath, Dpapi.Transform(JsonSerializer.SerializeToUtf8Bytes(enrollment), true));
 
-    private static void Write(string path, byte[] data)
+    internal static void Write(string path, byte[] data)
     {
         var temporary = path + ".tmp";
         using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))

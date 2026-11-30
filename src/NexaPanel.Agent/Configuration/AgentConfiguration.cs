@@ -9,6 +9,8 @@ internal sealed record AgentConfiguration
     public string? ServerUrl { get; init; }
     public int IntervalSeconds { get; init; } = 5;
     public string Volumes { get; init; } = Path.GetPathRoot(Environment.SystemDirectory)![..2];
+    public bool AllowMedia { get; init; }
+    public bool AllowAudio { get; init; }
 
     public static AgentConfiguration Load(string directory)
     {

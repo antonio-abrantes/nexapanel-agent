@@ -18,6 +18,8 @@ internal sealed class AgentWindow : Form
     private readonly TextBox volumes = new() { Dock = DockStyle.Fill };
     private readonly ComboBox interval = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly CheckBox startup = new() { Text = "Iniciar ao entrar no Windows", AutoSize = true };
+    private readonly CheckBox media = new() { Text = "Permitir controle do player", AutoSize = true };
+    private readonly CheckBox audio = new() { Text = "Permitir controle de volume e mudo", AutoSize = true };
     private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(500, 0) };
     private readonly TextBox pairingCode = new() { ReadOnly = true, TextAlign = HorizontalAlignment.Center, Width = 130 };
     private readonly Button connect = new() { Text = "Salvar e conectar", AutoSize = true };
@@ -37,8 +39,8 @@ internal sealed class AgentWindow : Form
         Text = "NexaPanel Agent";
         Icon = brandIcon;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(570, 290);
-        MinimumSize = new Size(525, 330);
+        ClientSize = new Size(570, 365);
+        MinimumSize = new Size(525, 400);
         ShowInTaskbar = !background;
         if (background) WindowState = FormWindowState.Minimized;
         server.Text = configuration.ServerUrl ?? "";
@@ -47,6 +49,8 @@ internal sealed class AgentWindow : Form
         volumes.Text = configuration.Volumes;
         interval.Items.AddRange(["5 segundos", "1 segundo"]);
         interval.SelectedIndex = configuration.IntervalSeconds == 1 ? 1 : 0;
+        media.Checked = configuration.AllowMedia;
+        audio.Checked = configuration.AllowAudio;
         using (var key = Registry.CurrentUser.OpenSubKey(StartupKey))
             startup.Checked = key?.GetValue(StartupName) is string;
 
@@ -60,6 +64,8 @@ internal sealed class AgentWindow : Form
         AddRow("Código de pareamento", pairingCode);
         AddRow("Estado", status);
         AddRow("", startup);
+        AddRow("Controle remoto", media);
+        AddRow("", audio);
         var buttons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
         fields.Controls.Add(buttons, 0, fields.RowCount++);
         fields.SetColumnSpan(buttons, 2);
@@ -73,6 +79,8 @@ internal sealed class AgentWindow : Form
         tray = new NotifyIcon { Icon = trayIcon, Text = "NexaPanel Agent", ContextMenuStrip = menu, Visible = true };
         tray.DoubleClick += (_, _) => Open();
         startup.CheckedChanged += (_, _) => SetStartup();
+        media.CheckedChanged += (_, _) => SaveControlPermissions();
+        audio.CheckedChanged += (_, _) => SaveControlPermissions();
         connect.Click += async (_, _) => await SaveAndRunAsync(false);
         pair.Click += async (_, _) => await SaveAndRunAsync(true);
         stop.Click += (_, _) => cancellation?.Cancel();
@@ -95,7 +103,8 @@ internal sealed class AgentWindow : Form
     private async Task SaveAndRunAsync(bool enroll)
     {
         var candidate = new AgentConfiguration { ServerUrl = server.Text.Trim(), ComputerName = name.Text.Trim(),
-            Volumes = volumes.Text.Trim(), IntervalSeconds = interval.SelectedIndex == 1 ? 1 : 5 };
+            Volumes = volumes.Text.Trim(), IntervalSeconds = interval.SelectedIndex == 1 ? 1 : 5,
+            AllowMedia = media.Checked, AllowAudio = audio.Checked };
         if (!candidate.IsValid() || AgentConfiguration.ParseServer(candidate.ServerUrl) is null)
         {
             ShowStatus(new("Informe um endereço HTTPS, um nome de até 64 bytes e volumes como C:, D:. HTTP é aceito neste computador via localhost."));
@@ -107,8 +116,19 @@ internal sealed class AgentWindow : Form
             ShowStatus(new("Não foi possível salvar a configuração local."));
             return;
         }
-        configuration = candidate;
+        Volatile.Write(ref configuration, candidate);
         await RunAsync(enroll);
+    }
+
+    private void SaveControlPermissions()
+    {
+        var candidate = configuration with { AllowMedia = media.Checked, AllowAudio = audio.Checked };
+        Volatile.Write(ref configuration, candidate);
+        try { store.Save(candidate); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ShowStatus(new("Permissão alterada nesta sessão. Não foi possível salvá-la para o próximo início."));
+        }
     }
 
     private async Task RunAsync(bool enroll)
@@ -123,7 +143,7 @@ internal sealed class AgentWindow : Form
         });
         try
         {
-            var client = new AgentConnection(store, configuration, progress);
+            var client = new AgentConnection(store, configuration, () => Volatile.Read(ref configuration), progress);
             await Task.Run(() => client.RunAsync(enroll, worker.Token), worker.Token);
         }
         catch (OperationCanceledException) when (worker.IsCancellationRequested)

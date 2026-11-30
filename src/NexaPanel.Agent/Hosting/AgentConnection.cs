@@ -13,7 +13,8 @@ namespace NexaPanel.Agent.Hosting;
 
 internal sealed record AgentStatus(string Text, string? PairingCode = null);
 
-internal sealed class AgentConnection(LocalState store, AgentConfiguration settings, IProgress<AgentStatus> progress)
+internal sealed class AgentConnection(LocalState store, AgentConfiguration settings,
+    Func<AgentConfiguration> currentSettings, IProgress<AgentStatus> progress)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly Regex Identifier = new("^[a-zA-Z0-9_-]{1,64}$", RegexOptions.CultureInvariant);
@@ -54,13 +55,14 @@ internal sealed class AgentConnection(LocalState store, AgentConfiguration setti
 
         using var transport = new HttpMessageInvoker(handler, disposeHandler: false);
         using var collector = new ComputerMetrics(settings.SelectedVolumes());
+        using var controls = new ComputerControls(currentSettings, new CommandJournal(store.DirectoryPath));
         var retry = 2;
         while (!stop.IsCancellationRequested)
         {
             try
             {
                 Show("Conectando ao servidor.");
-                await SessionAsync(transport, enrollment, collector, () => retry = 2, stop);
+                await SessionAsync(transport, enrollment, collector, controls, () => retry = 2, stop);
             }
             catch (RevokedException)
             {
@@ -197,7 +199,7 @@ internal sealed class AgentConnection(LocalState store, AgentConfiguration setti
     }
 
     private async Task SessionAsync(HttpMessageInvoker transport, Enrollment enrollment, ComputerMetrics collector,
-        Action connected, CancellationToken stop)
+        ComputerControls controls, Action connected, CancellationToken stop)
     {
         using var socket = new ClientWebSocket();
         socket.Options.SetRequestHeader("Authorization", "Bearer " + enrollment.Credential);
@@ -249,6 +251,8 @@ internal sealed class AgentConnection(LocalState store, AgentConfiguration setti
             thermalMetrics.ValueKind == JsonValueKind.True;
         bool cpuTjMax = welcomePayload.TryGetProperty("cpuTjMax", out var tjMaxSupport) &&
             tjMaxSupport.ValueKind == JsonValueKind.True;
+        bool mediaCommands = welcomePayload.TryGetProperty("mediaCommands", out var mediaSupport) &&
+            mediaSupport.ValueKind == JsonValueKind.True;
         sendLimit = Math.Min(wireLimit, Number(welcomePayload, "maxMessageBytes", 1024, 16384));
         int received = Number(welcome, "sequence", 1, int.MaxValue);
         connected();
@@ -265,6 +269,11 @@ internal sealed class AgentConnection(LocalState store, AgentConfiguration setti
                 received = Number(message, "sequence", received + 1, int.MaxValue);
                 if (ReadString(message, "type") == "heartbeat")
                     await SendAsync("heartbeat.ack", new { }, token);
+                else if (mediaCommands && ReadString(message, "type") == "command.execute")
+                {
+                    var reply = await controls.ExecuteAsync(message.GetProperty("payload"), token);
+                    await SendAsync("command.result", reply, token);
+                }
                 else if (ReadString(message, "type") == "error" && message.TryGetProperty("payload", out var error) &&
                     ReadString(error, "code") is "revoked" or "unauthorized")
                     throw new RevokedException();
@@ -277,8 +286,10 @@ internal sealed class AgentConnection(LocalState store, AgentConfiguration setti
             while (await timer.WaitForNextTickAsync(token))
             {
                 var records = collector.Collect();
-                var nextCapabilities = collector.Capabilities;
-                if (nextCapabilities != capabilities)
+                var commands = mediaCommands ? await controls.CollectAsync(records, token) : [];
+                var nextCapabilities = collector.Capabilities with { Commands = commands };
+                if (nextCapabilities with { Commands = capabilities.Commands } != capabilities ||
+                    !commands.SequenceEqual(capabilities.Commands))
                 {
                     await SendAsync("capabilities.update", nextCapabilities, token);
                     capabilities = nextCapabilities;

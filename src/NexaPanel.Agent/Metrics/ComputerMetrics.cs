@@ -19,7 +19,7 @@ internal sealed record Capabilities(bool LogicalCpu, bool Gpu, bool Temperature,
 {
     public int[] SchemaVersions => [1];
     public int[] CatalogVersions => [1];
-    public string[] Commands => [];
+    public string[] Commands { get; init; } = [];
 }
 
 internal sealed class ComputerMetrics(string[] volumes) : IDisposable
