@@ -1,0 +1,44 @@
+[Version]
+Signature="$WINDOWS NT$"
+Class=System
+ClassGuid={4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider=%ProviderName%
+CatalogFile=NexaPanelThermal.cat
+DriverVer=11/30/2026,0.1.4.0
+PnpLockdown=1
+
+[DefaultInstall.NTamd64]
+CopyFiles=ThermalDriverFiles
+
+[DefaultInstall.NTamd64.Services]
+AddService=NexaPanelThermal,0,ThermalService
+
+[DefaultInstall.NTamd64.Wdf]
+KmdfService=NexaPanelThermal,ThermalWdf
+
+[ThermalService]
+DisplayName=%ServiceName%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\NexaPanelThermal.sys
+
+[ThermalWdf]
+KmdfLibraryVersion=$KMDFVERSION$
+
+[DestinationDirs]
+ThermalDriverFiles=13
+
+[ThermalDriverFiles]
+NexaPanelThermal.sys
+
+[SourceDisksNames]
+1=%DiskName%
+
+[SourceDisksFiles]
+NexaPanelThermal.sys=1
+
+[Strings]
+ProviderName="NexaPanel"
+ServiceName="NexaPanel Thermal"
+DiskName="NexaPanel Thermal"
