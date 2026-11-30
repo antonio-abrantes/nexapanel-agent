@@ -209,7 +209,7 @@ internal sealed class AgentConnection(LocalState store, AgentConfiguration setti
         handshake.CancelAfter(TimeSpan.FromSeconds(8));
         var destination = new UriBuilder(server) { Scheme = server.Scheme == "https" ? "wss" : "ws", Path = "/ws/v1/agents" };
         try { await socket.ConnectAsync(destination.Uri, transport, handshake.Token); }
-        catch (WebSocketException) when (socket.HttpStatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        catch (WebSocketException) when (socket.HttpStatusCode == HttpStatusCode.Unauthorized)
         {
             throw new RevokedException();
         }
