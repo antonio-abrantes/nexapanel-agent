@@ -36,11 +36,12 @@ internal sealed class AgentWindow : Form
     {
         this.store = store;
         this.configuration = configuration;
-        Text = "NexaPanel Agent";
+        Text = $"NexaPanel Agent {Program.AppVersion}";
         Icon = brandIcon;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(570, 365);
-        MinimumSize = new Size(525, 400);
+        ClientSize = new Size(570, 0);
+        MinimumSize = new Size(525, 0);
+        AutoSize = true;
         ShowInTaskbar = !background;
         if (background) WindowState = FormWindowState.Minimized;
         server.Text = configuration.ServerUrl ?? "";

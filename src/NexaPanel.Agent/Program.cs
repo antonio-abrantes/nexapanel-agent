@@ -10,6 +10,8 @@ namespace NexaPanel.Agent;
 
 internal static class Program
 {
+    internal static readonly string AppVersion = Assembly.GetExecutingAssembly().GetName().Version!.ToString(3);
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -20,8 +22,7 @@ internal static class Program
 
         if (args.Length == 1 && args[0] == "--version")
         {
-            var version = Assembly.GetExecutingAssembly().GetName().Version;
-            Console.WriteLine($"NexaPanel Agent {version?.ToString(3)}");
+            Console.WriteLine($"NexaPanel Agent {AppVersion}");
             return 0;
         }
 

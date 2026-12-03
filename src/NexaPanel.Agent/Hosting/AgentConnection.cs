@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.WebSockets;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -19,7 +18,6 @@ internal sealed class AgentConnection(LocalState store, AgentConfiguration setti
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly Regex Identifier = new("^[a-zA-Z0-9_-]{1,64}$", RegexOptions.CultureInvariant);
     private static readonly Regex Credential = new("^[!-~]{1,256}$", RegexOptions.CultureInvariant);
-    private static readonly string Version = Assembly.GetExecutingAssembly().GetName().Version!.ToString(3);
     private readonly Uri server = AgentConfiguration.ParseServer(settings.ServerUrl)!;
 
     public async Task RunAsync(bool requestPairing, CancellationToken stop)
@@ -240,7 +238,7 @@ internal sealed class AgentConnection(LocalState store, AgentConfiguration setti
 
         collector.Begin();
         var capabilities = collector.Capabilities;
-        await SendAsync("hello", new { appVersion = Version, deviceId = enrollment.DeviceId,
+        await SendAsync("hello", new { appVersion = Program.AppVersion, deviceId = enrollment.DeviceId,
             capabilities, limits = new { maxMessageBytes = wireLimit, maxLogicalProcessors = collector.LogicalCount } }, handshake.Token);
         var welcome = await ReceiveAsync(socket, wireLimit, handshake.Token);
         if (ReadString(welcome, "type") != "welcome" || !welcome.TryGetProperty("payload", out var welcomePayload))
