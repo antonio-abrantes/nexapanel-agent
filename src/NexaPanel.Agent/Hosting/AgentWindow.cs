@@ -108,7 +108,7 @@ internal sealed class AgentWindow : Form
             AllowMedia = media.Checked, AllowAudio = audio.Checked };
         if (!candidate.IsValid() || AgentConfiguration.ParseServer(candidate.ServerUrl) is null)
         {
-            ShowStatus(new("Informe um endereço HTTPS, um nome de até 64 bytes e volumes como C:, D:. HTTP é aceito neste computador via localhost."));
+            ShowStatus(new("Informe um endereço HTTP ou HTTPS, um nome de até 64 bytes e volumes como C:, D:."));
             return;
         }
         try { store.Save(candidate); }
